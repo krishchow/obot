@@ -29,6 +29,8 @@
 	import { fade, slide } from 'svelte/transition';
 	import { twMerge } from 'tailwind-merge';
 
+	const scopeFieldId = $props.id();
+
 	interface Props {
 		config: LegacyRemoteCatalogConfigAdmin | RemoteRuntimeConfigAdmin;
 		variant?: 'catalog' | 'server';
@@ -724,48 +726,60 @@
 
 {#if showAdvanced}
 	{#if !disableStaticOAuth}
-		<label class="flex flex-col gap-1">
-			<span class="text-sm font-medium">{m.mcps_oauth_requested_scopes()}</span>
-			<input
-				class="input"
-				{readonly}
-				value={config.scopes?.join(' ') ?? ''}
-				onchange={(event) => {
-					config.scopes = event.currentTarget.value.trim().split(/\s+/).filter(Boolean);
-				}}
-			/>
-			<span class="text-muted-content text-xs">{m.mcps_oauth_requested_scopes_hint()}</span>
-		</label>
-		{#if canQueryScopes && !readonly}
-			<button
-				type="button"
-				class="btn btn-secondary w-fit"
-				disabled={!queryURL || loadingScopes}
-				onclick={queryScopes}
+		<div class="flex min-w-0 flex-col gap-1">
+			<label for={scopeFieldId} class="text-sm font-medium">{m.mcps_oauth_requested_scopes()}</label
 			>
-				{#if loadingScopes}<Loading class="size-4" />{/if}
-				{m.mcps_oauth_query_scopes()}
-			</button>
+			<div class="flex items-center gap-2">
+				<input
+					id={scopeFieldId}
+					aria-describedby={scopeFieldId + '-hint'}
+					class="input min-w-0 w-full flex-1"
+					{readonly}
+					value={config.scopes?.join(' ') ?? ''}
+					onchange={(event) => {
+						config.scopes = event.currentTarget.value.trim().split(/\s+/).filter(Boolean);
+					}}
+				/>
+				{#if canQueryScopes && !readonly}
+					<button
+						type="button"
+						class="btn btn-secondary shrink-0"
+						disabled={!queryURL || loadingScopes}
+						onclick={queryScopes}
+					>
+						{#if loadingScopes}<Loading class="size-4" />{/if}
+						{m.mcps_oauth_query_scopes()}
+					</button>
+				{/if}
+			</div>
+			<p id={scopeFieldId + '-hint'} class="text-muted-content text-xs">
+				{m.mcps_oauth_requested_scopes_hint()}
+			</p>
 			{#if scopeError}<p role="alert">{scopeError}</p>
 			{:else if fetchedScopes?.length === 0}<p role="status">{m.mcps_oauth_query_empty()}</p>{/if}
-		{/if}
+		</div>
 		{#if scopeOptions.length}
-			<fieldset class="flex flex-wrap gap-2" disabled={readonly}>
+			<fieldset class="min-w-0" disabled={readonly}>
 				<legend class="text-sm font-medium">{m.mcps_oauth_advertised_scopes()}</legend>
-				{#each scopeOptions as scope (scope)}
-					<label class="flex items-center gap-1">
-						<input
-							type="checkbox"
-							checked={config.scopes?.includes(scope) ?? false}
-							onchange={(event) => {
-								config.scopes = event.currentTarget.checked
-									? [...(config.scopes ?? []), scope]
-									: config.scopes?.filter((selected) => selected !== scope);
-							}}
-						/>
-						{scope}
-					</label>
-				{/each}
+				<ul class="mt-2 flex list-none flex-col gap-1 p-0">
+					{#each scopeOptions as scope (scope)}
+						<li>
+							<label class="flex w-fit max-w-full items-start gap-2 py-1 text-sm">
+								<input
+									type="checkbox"
+									class="mt-0.5 shrink-0"
+									checked={config.scopes?.includes(scope) ?? false}
+									onchange={(event) => {
+										config.scopes = event.currentTarget.checked
+											? [...(config.scopes ?? []), scope]
+											: config.scopes?.filter((selected) => selected !== scope);
+									}}
+								/>
+								<span class="min-w-0 [overflow-wrap:anywhere]">{scope}</span>
+							</label>
+						</li>
+					{/each}
+				</ul>
 			</fieldset>
 		{/if}
 	{/if}
