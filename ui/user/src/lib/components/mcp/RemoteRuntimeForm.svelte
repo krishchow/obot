@@ -124,9 +124,34 @@
 	let scopeOptions = $derived(
 		fetchedScopes ?? (queryTarget === originalTarget ? cachedOptions : [])
 	);
+	let manualOptions = $state<string[]>([]);
+	let enteringScope = $state(false);
+	let customScope = $state('');
+	let visibleScopes = $derived([
+		...new Set([...scopeOptions, ...(config.scopes ?? []), ...manualOptions])
+	]);
+
+	function toggleScope(scope: string, selected: boolean) {
+		if (!scopeOptions.includes(scope) && !manualOptions.includes(scope)) manualOptions.push(scope);
+		config.scopes = selected
+			? [...new Set([...(config.scopes ?? []), scope])]
+			: config.scopes?.filter((value) => value !== scope);
+	}
+
+	function addCustomScope() {
+		const scopes = customScope.trim().split(/\s+/).filter(Boolean);
+		if (!scopes.length) return;
+		for (const scope of scopes) toggleScope(scope, true);
+		customScope = '';
+		enteringScope = false;
+	}
+
 	let request: AbortController | undefined;
 	$effect(() => {
 		void queryTarget;
+		manualOptions = [];
+		customScope = '';
+		enteringScope = false;
 		fetchedScopes = undefined;
 		scopeError = '';
 		loadingScopes = false;
@@ -726,20 +751,14 @@
 
 {#if showAdvanced}
 	{#if !disableStaticOAuth}
-		<div class="flex min-w-0 flex-col gap-1">
-			<label for={scopeFieldId} class="text-sm font-medium">{m.mcps_oauth_requested_scopes()}</label
-			>
-			<div class="flex items-center gap-2">
-				<input
-					id={scopeFieldId}
-					aria-describedby={scopeFieldId + '-hint'}
-					class="input min-w-0 w-full flex-1"
-					{readonly}
-					value={config.scopes?.join(' ') ?? ''}
-					onchange={(event) => {
-						config.scopes = event.currentTarget.value.trim().split(/\s+/).filter(Boolean);
-					}}
-				/>
+		<fieldset
+			class="min-w-0"
+			aria-labelledby={scopeFieldId}
+			aria-describedby={scopeFieldId + '-hint'}
+			disabled={readonly}
+		>
+			<div class="flex items-center justify-between gap-2">
+				<h4 id={scopeFieldId} class="text-sm font-medium">{m.mcps_oauth_requested_scopes()}</h4>
 				{#if canQueryScopes && !readonly}
 					<button
 						type="button"
@@ -757,31 +776,59 @@
 			</p>
 			{#if scopeError}<p role="alert">{scopeError}</p>
 			{:else if fetchedScopes?.length === 0}<p role="status">{m.mcps_oauth_query_empty()}</p>{/if}
-		</div>
-		{#if scopeOptions.length}
-			<fieldset class="min-w-0" disabled={readonly}>
-				<legend class="text-sm font-medium">{m.mcps_oauth_advertised_scopes()}</legend>
-				<ul class="mt-2 flex list-none flex-col gap-1 p-0">
-					{#each scopeOptions as scope (scope)}
-						<li>
-							<label class="flex w-fit max-w-full items-start gap-2 py-1 text-sm">
+			<ul class="mt-2 flex list-none flex-col gap-1 p-0">
+				{#each visibleScopes as scope (scope)}
+					<li>
+						<label class="flex w-fit max-w-full items-start gap-2 py-1 text-sm">
+							<input
+								type="checkbox"
+								class="mt-0.5 shrink-0"
+								checked={config.scopes?.includes(scope) ?? false}
+								onchange={(event) => toggleScope(scope, event.currentTarget.checked)}
+							/>
+							<span class="min-w-0 [overflow-wrap:anywhere]">{scope}</span>
+						</label>
+					</li>
+				{/each}
+				{#if !readonly}
+					<li>
+						<label class="flex w-fit items-center gap-2 py-1 text-sm">
+							<input
+								type="checkbox"
+								checked={enteringScope}
+								onchange={(event) => {
+									enteringScope = event.currentTarget.checked;
+									customScope = '';
+								}}
+							/>
+							{m.mcps_oauth_other_scope()}
+						</label>
+						{#if enteringScope}
+							<div class="flex items-center gap-2">
 								<input
-									type="checkbox"
-									class="mt-0.5 shrink-0"
-									checked={config.scopes?.includes(scope) ?? false}
-									onchange={(event) => {
-										config.scopes = event.currentTarget.checked
-											? [...(config.scopes ?? []), scope]
-											: config.scopes?.filter((selected) => selected !== scope);
+									class="input min-w-0 flex-1"
+									aria-label={m.mcps_oauth_custom_scope()}
+									placeholder={m.mcps_oauth_custom_scope()}
+									bind:value={customScope}
+									onkeydown={(event) => {
+										if (event.key === 'Enter' && !event.isComposing) {
+											event.preventDefault();
+											addCustomScope();
+										}
 									}}
 								/>
-								<span class="min-w-0 [overflow-wrap:anywhere]">{scope}</span>
-							</label>
-						</li>
-					{/each}
-				</ul>
-			</fieldset>
-		{/if}
+								<button
+									type="button"
+									class="btn btn-secondary"
+									disabled={!customScope.trim()}
+									onclick={addCustomScope}>{m.mcps_sources_add()}</button
+								>
+							</div>
+						{/if}
+					</li>
+				{/if}
+			</ul>
+		</fieldset>
 	{/if}
 	<LocalhostCallbackForm bind:config {readonly} />
 	{#if injectObotHeaders !== undefined}
@@ -802,6 +849,9 @@
 			}
 			const catalogConfig = config as RemoteCatalogConfigAdmin;
 			catalogConfig.scopes = undefined;
+			manualOptions = [];
+			customScope = '';
+			enteringScope = false;
 			catalogConfig.hostname = undefined;
 			catalogConfig.tunnelName = undefined;
 			catalogConfig.urlTemplate = undefined;

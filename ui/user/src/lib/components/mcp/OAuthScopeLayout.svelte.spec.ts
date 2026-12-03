@@ -15,7 +15,7 @@ it.each([360, 1280])('lays out the scope controls at %i px', async (width) => {
 			advertisedScopes: scopes,
 			canQueryScopes: true
 		});
-		const input = page.getByRole('textbox', { name: 'Requested OAuth scopes' });
+		const input = page.getByRole('heading', { name: 'Requested OAuth scopes' });
 		const button = page.getByRole('button', { name: 'Query scopes' });
 		await expect.element(input).toBeVisible();
 		const field = input.element().getBoundingClientRect();
@@ -24,7 +24,7 @@ it.each([360, 1280])('lays out the scope controls at %i px', async (width) => {
 		expect(action.top).toBeLessThan(field.bottom);
 		expect(action.right).toBeLessThanOrEqual(width);
 		const rows = page
-			.getByRole('group', { name: 'Advertised OAuth scopes' })
+			.getByRole('group', { name: 'Requested OAuth scopes' })
 			.getByRole('list')
 			.getByRole('listitem');
 		const first = rows.nth(0).element();
