@@ -67,6 +67,7 @@ type ClientCredLookup interface {
 }
 
 type oauth struct {
+	scopes                   []string
 	redirectURL              string
 	clientName               string
 	serverName               string
@@ -412,8 +413,9 @@ func (t *assumeOAuthRequiredTransport) RoundTrip(req *http.Request) (*http.Respo
 	return t.base.RoundTrip(req)
 }
 
-func newOAuth(httpClient *http.Client, callbackHandler CallbackHandler, clientLookup ClientCredLookup, tokenStorage TokenStorage, serverName, serverURL, clientName, redirectURL, clientIDMetadataDocument string) *oauth {
+func newOAuth(httpClient *http.Client, callbackHandler CallbackHandler, clientLookup ClientCredLookup, tokenStorage TokenStorage, serverName, serverURL, clientName, redirectURL, clientIDMetadataDocument string, scopes []string) *oauth {
 	return &oauth{
+		scopes:                   scopes,
 		serverName:               serverName,
 		serverURL:                serverURL,
 		clientName:               clientName,
@@ -507,7 +509,7 @@ func (o *oauth) Authorize(ctx context.Context, req *http.Request, resp *http.Res
 // discoverOAuthMetadata discovers OAuth metadata for the MCP server at baseURL. The protected
 // resource metadata must name a resource that belongs to resourceCheckURL, the server's own URL,
 // which differs from baseURL when the server is reached through a tunnel.
-func discoverOAuthMetadata(ctx context.Context, client *http.Client, baseURL, resourceCheckURL, authenticateHeader, clientName, redirectURL string) (oauthMetadataDiscovery, bool, error) {
+func discoverOAuthMetadata(ctx context.Context, client *http.Client, baseURL, resourceCheckURL, authenticateHeader, clientName, redirectURL string, scopes []string) (oauthMetadataDiscovery, bool, error) {
 	resourceMetadataURLs, scope, err := oauthResourceMetadataURLs(baseURL, authenticateHeader)
 	if err != nil {
 		return oauthMetadataDiscovery{}, false, err
@@ -543,7 +545,9 @@ func discoverOAuthMetadata(ctx context.Context, client *http.Client, baseURL, re
 
 	// If no scopes were found in the WWW-Authenticate header, use the ones from the protected resource metadata as a fallback.
 	// This follows the scope selection strategy outlined here: https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization#scope-selection-strategy
-	if scope == "" {
+	if len(scopes) > 0 {
+		scope = strings.Join(scopes, " ")
+	} else if scope == "" {
 		scope = strings.Join(protectedResourceMetadata.ScopesSupported, " ")
 	}
 
@@ -709,7 +713,7 @@ func GetOAuthMetadataWithClient(ctx context.Context, httpClient *http.Client, se
 		return OAuthMetadata{}, nil
 	}
 
-	discovery, ok, err := discoverOAuthMetadata(ctx, httpClient, server.URL, server.URL, authenticateHeader, clientName, redirectURL)
+	discovery, ok, err := discoverOAuthMetadata(ctx, httpClient, server.URL, server.URL, authenticateHeader, clientName, redirectURL, server.OAuthScopes)
 	if err != nil {
 		return OAuthMetadata{}, err
 	}
@@ -1317,7 +1321,7 @@ func (o *oauth) startAuthorization(ctx context.Context, connectURL, authenticate
 		resourceCheckURL = connectURL
 	}
 
-	discovery, ok, err := discoverOAuthMetadata(ctx, o.httpClient, connectURL, resourceCheckURL, authenticateHeader, o.clientName, o.redirectURL)
+	discovery, ok, err := discoverOAuthMetadata(ctx, o.httpClient, connectURL, resourceCheckURL, authenticateHeader, o.clientName, o.redirectURL, o.scopes)
 	if err != nil {
 		slog.Warn("oauth metadata discovery failed", "server", o.serverName, "connect_url", connectURL, "error", err)
 
@@ -1334,7 +1338,7 @@ func (o *oauth) startAuthorization(ctx context.Context, connectURL, authenticate
 	slog.Info("resolved oauth scope for server", "server", o.serverName, "scope", discovery.ClientRegistration.Scope)
 	slog.Info("resolved authorization server", "server", o.serverName, "authorization_server", discovery.AuthorizationServerURL)
 
-	if o.tokenStorage != nil {
+	if len(o.scopes) == 0 && o.tokenStorage != nil {
 		existing, _, err := o.tokenStorage.GetTokenConfig(ctx)
 		if err != nil {
 			return oauthAuthorization{}, err
@@ -1399,7 +1403,7 @@ func (m *SessionManager) StartOAuthFromChallenge(ctx context.Context, server Ser
 }
 
 func startOAuthFromChallenge(ctx context.Context, client *http.Client, server ServerConfig, opt ClientOption, resourceMetadata, scope string) (string, error) {
-	o := newOAuth(client, opt.CallbackHandler, opt.ClientLookup, opt.TokenStorage, server.MCPServerName, server.URL, opt.OAuthClientName, opt.OAuthRedirectURL, opt.OAuthClientIDMetadataDocument)
+	o := newOAuth(client, opt.CallbackHandler, opt.ClientLookup, opt.TokenStorage, server.MCPServerName, server.URL, opt.OAuthClientName, opt.OAuthRedirectURL, opt.OAuthClientIDMetadataDocument, server.OAuthScopes)
 
 	// Use a canonical header only to enter the existing metadata discovery path.
 	// Empty resource_metadata uses safe well-known fallback, never initialize.

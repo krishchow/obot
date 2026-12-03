@@ -81,6 +81,19 @@
 				</p>
 			</div>
 
+			{#if Array.isArray(metadata.protectedResourceMetadata?.scopes_supported)}
+				<div class="grid gap-1">
+					<p class="font-medium">{m.mcps_oauth_advertised_scopes()}</p>
+					<p class="break-words">{metadata.protectedResourceMetadata.scopes_supported.join(' ')}</p>
+				</div>
+			{/if}
+			{#if typeof metadata.clientRegistration?.scope === 'string' && metadata.clientRegistration.scope}
+				<div class="grid gap-1">
+					<p class="font-medium">{m.mcps_oauth_requested_scopes()}</p>
+					<p class="break-words">{metadata.clientRegistration.scope}</p>
+				</div>
+			{/if}
+
 			{#if metadata.protectedResourceMetadata}
 				<div class="grid gap-1">
 					<p class="font-medium">{m.mcps_oauth_protected_resource_metadata()}</p>

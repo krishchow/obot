@@ -859,6 +859,7 @@ export interface MCPResourceRequirements {
 	limits?: MCPResourceRequests;
 }
 export interface RemoteRuntimeConfig {
+	scopes?: string[];
 	localhostCallbackEnabled?: boolean;
 	localhostCallbackPath?: string;
 	fixedURL?: string;

@@ -312,6 +312,7 @@
 					formData.remoteServerConfig = manifest.remoteConfig
 						? {
 								url: manifest.remoteConfig.url,
+								scopes: manifest.remoteConfig.scopes,
 								headers:
 									getManifestConfiguration(manifest).headers.map((h) => ({ ...h, value: '' })) ??
 									[],
@@ -636,6 +637,7 @@
 						hostname: baseData.remoteConfig.hostname?.trim() || undefined,
 						urlTemplate: baseData.remoteConfig.urlTemplate?.trim() || undefined,
 						staticOAuthRequired: baseData.remoteConfig.staticOAuthRequired,
+						scopes: baseData.remoteConfig.scopes,
 						localhostCallbackEnabled: baseData.remoteConfig.localhostCallbackEnabled,
 						localhostCallbackPath: baseData.remoteConfig.localhostCallbackPath?.trim() || undefined,
 						tunnelName: baseData.remoteConfig.tunnelName?.trim() || undefined
@@ -1079,6 +1081,9 @@
 				bind:config={formData.remoteServerConfig}
 				bind:injectObotHeaders={formData.injectObotHeaders}
 				variant="server"
+				advertisedScopes={entry && 'oauthMetadata' in entry
+					? entry.oauthMetadata?.protectedResourceMetadata?.scopes_supported
+					: undefined}
 				{readonly}
 				{showRequired}
 				{showInvalid}

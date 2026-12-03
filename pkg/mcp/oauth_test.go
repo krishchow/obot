@@ -891,7 +891,7 @@ func TestOAuthAuthorizeDiscoversRegistersExchangesAndPersists(t *testing.T) {
 			_ = json.NewEncoder(rw).Encode(map[string]any{
 				"resource":              serverURL,
 				"authorization_servers": []string{serverURL},
-				"scopes_supported":      []string{"read"},
+				"scopes_supported":      []string{"read", "write"},
 			})
 		case "/.well-known/oauth-authorization-server":
 			_ = json.NewEncoder(rw).Encode(map[string]any{
@@ -904,6 +904,9 @@ func TestOAuthAuthorizeDiscoversRegistersExchangesAndPersists(t *testing.T) {
 				"token_endpoint_auth_methods_supported": []string{"none"},
 			})
 		case "/register":
+			var registration ClientRegistrationMetadata
+			require.NoError(t, json.NewDecoder(req.Body).Decode(&registration))
+			require.Equal(t, "read", registration.Scope)
 			registrationCalled.Store(true)
 			require.Equal(t, http.MethodPost, req.Method)
 			rw.Header().Set("Content-Type", "application/json")
@@ -931,11 +934,11 @@ func TestOAuthAuthorizeDiscoversRegistersExchangesAndPersists(t *testing.T) {
 	response := &http.Response{
 		StatusCode: http.StatusUnauthorized,
 		Header: http.Header{
-			"WWW-Authenticate": []string{fmt.Sprintf(`Bearer resource_metadata="%s/.well-known/oauth-protected-resource"`, server.URL)},
+			"WWW-Authenticate": []string{fmt.Sprintf(`Bearer scope="read write", resource_metadata="%s/.well-known/oauth-protected-resource"`, server.URL)},
 		},
 		Body: io.NopCloser(strings.NewReader("")),
 	}
-	o := newOAuth(server.Client(), callback, lookup, storage, "test-server", "", "test-client", redirectURL, "")
+	o := newOAuth(server.Client(), callback, lookup, storage, "test-server", "", "test-client", redirectURL, "", []string{"read"})
 	require.NoError(t, o.Authorize(t.Context(), request, response))
 	require.True(t, registrationCalled.Load())
 	require.True(t, tokenCalled.Load())
@@ -943,6 +946,7 @@ func TestOAuthAuthorizeDiscoversRegistersExchangesAndPersists(t *testing.T) {
 	require.Contains(t, callback.authURL, "code_challenge=")
 	authorizationRequest, err := http.NewRequest(http.MethodGet, callback.authURL, nil)
 	require.NoError(t, err)
+	require.Equal(t, "read", authorizationRequest.URL.Query().Get("scope"))
 	require.Equal(t, serverURL, authorizationRequest.URL.Query().Get("resource"))
 	require.Equal(t, "access-token", o.currentToken.AccessToken)
 	require.Equal(t, 1, storage.setCalls)
@@ -987,7 +991,7 @@ func TestOAuthAuthorizeFallsBackToConnectURLWithoutProtectedResourceMetadata(t *
 		Header:     make(http.Header),
 		Body:       io.NopCloser(strings.NewReader("")),
 	}
-	o := newOAuth(server.Client(), callback, &oauthTestClientCredLookup{clientID: "static-client", clientSecret: "static-secret"}, nil, "test-server", "", "test-client", redirectURL, "")
+	o := newOAuth(server.Client(), callback, &oauthTestClientCredLookup{clientID: "static-client", clientSecret: "static-secret"}, nil, "test-server", "", "test-client", redirectURL, "", nil)
 	require.NoError(t, o.Authorize(t.Context(), request, response))
 
 	authorizationRequest, err := http.NewRequest(http.MethodGet, callback.authURL, nil)
@@ -1334,7 +1338,7 @@ func TestOAuthAuthorizeValidatesResourceAgainstServerURLForTunnels(t *testing.T)
 		},
 		Body: io.NopCloser(strings.NewReader("")),
 	}
-	o := newOAuth(bridge.Client(), callback, &oauthTestClientCredLookup{clientID: "static-client"}, nil, "test-server", upstreamURL, "test-client", redirectURL, "")
+	o := newOAuth(bridge.Client(), callback, &oauthTestClientCredLookup{clientID: "static-client"}, nil, "test-server", upstreamURL, "test-client", redirectURL, "", nil)
 	require.NoError(t, o.Authorize(t.Context(), request, response))
 	require.Equal(t, upstreamURL, (<-tokenRequest).Get("resource"))
 }
@@ -1346,7 +1350,7 @@ func TestOAuthDiscoveryRefusesLocalMetadataWithStrictClient(t *testing.T) {
 	defer server.Close()
 
 	header := `Bearer resource_metadata="` + server.URL + `/.well-known/oauth-protected-resource"`
-	_, _, err := discoverOAuthMetadata(t.Context(), strictEgressClient, "https://mcp.example.com/mcp", "https://mcp.example.com/mcp", header, "test-client", "https://obot.example.com/callback")
+	_, _, err := discoverOAuthMetadata(t.Context(), strictEgressClient, "https://mcp.example.com/mcp", "https://mcp.example.com/mcp", header, "test-client", "https://obot.example.com/callback", nil)
 	require.ErrorContains(t, err, "blocked loopback IP")
 }
 

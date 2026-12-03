@@ -790,6 +790,7 @@ export interface MCPCatalogEntryFieldManifest {
 	secretBinding?: MCPSecretBinding;
 }
 export interface RemoteRuntimeConfigAdmin {
+	scopes?: string[];
 	localhostCallbackEnabled?: boolean;
 	localhostCallbackPath?: string;
 	headers?: MCPCatalogEntryFieldManifest[];
@@ -801,6 +802,7 @@ export interface RemoteCatalogConfigAdmin {
 	localhostCallbackPath?: string;
 	fixedURL?: string;
 	hostname?: string;
+	scopes?: string[];
 	staticOAuthRequired?: boolean;
 	tunnelName?: string;
 	urlTemplate?: string;
@@ -944,6 +946,7 @@ export interface MCPFilterRemoteRuntimeConfig {
 	isTemplate?: boolean;
 	urlTemplate?: string;
 	hostname?: string;
+	scopes?: string[];
 	staticOAuthRequired?: boolean;
 }
 export interface MCPEnvManifest extends MCPHeaderManifest {
@@ -1345,6 +1348,7 @@ export interface SystemMCPServerManifest {
 	remoteConfig?: RemoteRuntimeConfig & {
 		urlTemplate?: string;
 		hostname?: string;
+		scopes?: string[];
 		staticOAuthRequired?: boolean;
 	};
 	config?: MCPConfig[];

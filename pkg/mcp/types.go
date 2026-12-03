@@ -28,7 +28,8 @@ var (
 )
 
 type ServerConfig struct {
-	Runtime types.Runtime `json:"runtime"`
+	OAuthScopes []string      `json:"oauthScopes,omitempty"`
+	Runtime     types.Runtime `json:"runtime"`
 
 	// uvx/npx based configuration.
 	Command string   `json:"command"`
@@ -322,6 +323,7 @@ func configureRemoteRuntime(serverConfig *ServerConfig, remoteConfig *types.Remo
 		return nil, fmt.Errorf("remote runtime requires remote config")
 	}
 
+	serverConfig.OAuthScopes = remoteConfig.Scopes
 	serverConfig.URL = remoteConfig.URL
 	serverConfig.LocalhostCallbackEnabled = remoteConfig.LocalhostCallbackEnabled
 	serverConfig.LocalhostCallbackPath = remoteConfig.LocalhostCallbackPath

@@ -35,6 +35,7 @@
 		onConfigureOAuth?: () => void;
 		canConfigureOAuthCredentials?: boolean;
 		disableStaticOAuth?: boolean;
+		advertisedScopes?: unknown;
 		disableHostnameOption?: boolean;
 		secretBindingTargets?: MCPAllowedSecretBindingTarget[];
 		tunnels?: MCPTunnel[];
@@ -54,6 +55,7 @@
 		isNewEntry,
 		onConfigureOAuth,
 		canConfigureOAuthCredentials = true,
+		advertisedScopes,
 		disableStaticOAuth,
 		disableHostnameOption,
 		secretBindingTargets,
@@ -65,6 +67,12 @@
 		afterHeaders
 	}: Props = $props();
 
+	let scopeOptions = $derived(
+		Array.isArray(advertisedScopes)
+			? advertisedScopes.filter((scope): scope is string => typeof scope === 'string')
+			: []
+	);
+
 	// Keep configured advanced settings visible when editing.
 	let showAdvanced = $state(
 		untrack(() =>
@@ -75,6 +83,7 @@
 				((tunnels !== undefined || tunnelsLoading) &&
 					(config as RemoteCatalogConfigAdmin).tunnelName) ||
 				(config.headers && config.headers.length > 0) ||
+				config.scopes?.length ||
 				(config as RemoteCatalogConfigAdmin).staticOAuthRequired ||
 				config.localhostCallbackEnabled
 			)
@@ -662,6 +671,39 @@
 {/if}
 
 {#if showAdvanced}
+	{#if !disableStaticOAuth}
+		<label class="flex flex-col gap-1">
+			<span class="text-sm font-medium">{m.mcps_oauth_requested_scopes()}</span>
+			<input
+				class="input"
+				{readonly}
+				value={config.scopes?.join(' ') ?? ''}
+				onchange={(event) => {
+					config.scopes = event.currentTarget.value.trim().split(/\s+/).filter(Boolean);
+				}}
+			/>
+			<span class="text-muted-content text-xs">{m.mcps_oauth_requested_scopes_hint()}</span>
+		</label>
+		{#if scopeOptions.length}
+			<fieldset class="flex flex-wrap gap-2" disabled={readonly}>
+				<legend class="text-sm font-medium">{m.mcps_oauth_advertised_scopes()}</legend>
+				{#each scopeOptions as scope}
+					<label class="flex items-center gap-1">
+						<input
+							type="checkbox"
+							checked={config.scopes?.includes(scope) ?? false}
+							onchange={(event) => {
+								config.scopes = event.currentTarget.checked
+									? [...(config.scopes ?? []), scope]
+									: config.scopes?.filter((selected) => selected !== scope);
+							}}
+						/>
+						{scope}
+					</label>
+				{/each}
+			</fieldset>
+		{/if}
+	{/if}
 	<LocalhostCallbackForm bind:config {readonly} />
 	{#if injectObotHeaders !== undefined}
 		<InjectObotHeaders bind:selected={injectObotHeaders} {readonly} />
@@ -680,6 +722,7 @@
 				injectObotHeaders = [];
 			}
 			const catalogConfig = config as RemoteCatalogConfigAdmin;
+			catalogConfig.scopes = undefined;
 			catalogConfig.hostname = undefined;
 			catalogConfig.tunnelName = undefined;
 			catalogConfig.urlTemplate = undefined;

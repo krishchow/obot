@@ -3,7 +3,7 @@ import { reactive } from '../../../tests/helpers/reactive.svelte';
 import RemoteRuntimeForm from './RemoteRuntimeForm.svelte';
 import { expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { page } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 
 for (const variant of ['catalog', 'server'] as const) {
 	it(`places attribution headers under advanced configuration for ${variant}`, async () => {
@@ -134,4 +134,22 @@ it('preserves localhost callback settings when hiding server configuration', asy
 		.element(page.getByRole('switch', { name: /Localhost OAuth callback/ }))
 		.toBeChecked();
 	await expect.element(page.getByLabelText('Callback path')).toHaveValue('/custom');
+});
+
+it('loads, edits and clears the requested OAuth scopes', async () => {
+	const config = reactive({ fixedURL: 'https://example.com/mcp', scopes: ['channels:read'] });
+	await render(RemoteRuntimeForm, { config, advertisedScopes: ['channels:read', 'chat:write'] });
+	const write = page.getByRole('checkbox', { name: 'chat:write' });
+	await expect.element(write).not.toBeChecked();
+	await write.click();
+	await vi.waitFor(() => expect(config.scopes).toEqual(['channels:read', 'chat:write']));
+	await write.click();
+	const input = page.getByRole('textbox', { name: /Requested OAuth scopes/ });
+	await expect.element(input).toHaveValue('channels:read');
+	await input.fill('channels:read   users:read');
+	await userEvent.keyboard('{Tab}');
+	await vi.waitFor(() => expect(config.scopes).toEqual(['channels:read', 'users:read']));
+	await input.fill('');
+	await userEvent.keyboard('{Tab}');
+	await vi.waitFor(() => expect(config.scopes).toEqual([]));
 });
