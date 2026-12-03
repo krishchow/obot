@@ -561,7 +561,7 @@ func discoverOAuthMetadata(ctx context.Context, client *http.Client, baseURL, re
 		return oauthMetadataDiscovery{}, false, fmt.Errorf("failed to get authorization server metadata: %w", err)
 	}
 	if !ok {
-		return oauthMetadataDiscovery{}, false, nil
+		return oauthMetadataDiscovery{ProtectedResourceMetadata: protectedResourceMetadata}, false, nil
 	}
 
 	var rawAuthorizationServerMetadata struct {
@@ -586,6 +586,25 @@ func discoverOAuthMetadata(ctx context.Context, client *http.Client, baseURL, re
 		DynamicClientRegistration:         rawAuthorizationServerMetadata.RegistrationEndpoint != "",
 		ClientIDMetadataDocumentSupported: authorizationServerMetadata.ClientIDMetadataDocumentSupported,
 	}, true, nil
+}
+
+// QueryOAuthScopes reads the server's OAuth challenge and metadata without starting a grant.
+func QueryOAuthScopes(ctx context.Context, client *http.Client, server ServerConfig) ([]string, error) {
+	header, _, err := wwwAuthenticateFromInitialize(ctx, client, server)
+	if err != nil {
+		return nil, err
+	}
+	discovered, ok, err := discoverOAuthMetadata(ctx, client, server.URL, server.URL, header, "", "", nil)
+	if err != nil {
+		return nil, err
+	}
+	scopes := strings.Fields(parseScopeFromAuthenticateHeader(header))
+	scopes = append(scopes, discovered.ProtectedResourceMetadata.ScopesSupported...)
+	if ok && len(scopes) == 0 {
+		scopes = discovered.AuthorizationServerMetadata.ScopesSupported
+	}
+	slices.Sort(scopes)
+	return append([]string{}, slices.Compact(scopes)...), nil
 }
 
 func oauthResourceMetadataURLs(baseURL, authenticateHeader string) ([]*url.URL, string, error) {
@@ -966,7 +985,7 @@ func getOAuthMetadataJSON(ctx context.Context, client *http.Client, metadataURL 
 
 	if resp.StatusCode >= http.StatusBadRequest && resp.StatusCode < http.StatusInternalServerError {
 		// 400-level error means that the endpoint is not present or not accessible, which is not an error for our purposes, but log it for debugging.
-		body, _ := io.ReadAll(resp.Body)
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
 		slog.Debug("metadata endpoint did not return 200 OK", "url", metadataURL, "status_code", resp.StatusCode, "response_body", string(body))
 		return nil, false, nil
 	} else if resp.StatusCode >= http.StatusInternalServerError {
@@ -976,9 +995,13 @@ func getOAuthMetadataJSON(ctx context.Context, client *http.Client, metadataURL 
 		return nil, false, fmt.Errorf("metadata endpoint returned server error: %d - %s", resp.StatusCode, string(body))
 	}
 
-	metadata, err := io.ReadAll(resp.Body)
+	const maxMetadataBytes = 1 << 20
+	metadata, err := io.ReadAll(io.LimitReader(resp.Body, maxMetadataBytes+1))
 	if err != nil {
 		return nil, false, err
+	}
+	if len(metadata) > maxMetadataBytes {
+		return nil, false, fmt.Errorf("OAuth metadata exceeds %d bytes", maxMetadataBytes)
 	}
 	if !json.Valid(metadata) {
 		return nil, false, fmt.Errorf("invalid JSON metadata")

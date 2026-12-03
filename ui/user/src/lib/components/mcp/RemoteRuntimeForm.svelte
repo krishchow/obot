@@ -2,7 +2,12 @@
 	import { CATALOG_SERVER_FIELD_IDS } from '$lib/constants';
 	import { m } from '$lib/i18n';
 	import Loading from '$lib/icons/Loading.svelte';
-	import type { MCPAllowedSecretBindingTarget, MCPTunnel, ObotHeader } from '$lib/services';
+	import {
+		AdminService,
+		type MCPAllowedSecretBindingTarget,
+		type MCPTunnel,
+		type ObotHeader
+	} from '$lib/services';
 	import type {
 		LegacyRemoteCatalogConfigAdmin,
 		RemoteCatalogConfigAdmin,
@@ -36,6 +41,7 @@
 		canConfigureOAuthCredentials?: boolean;
 		disableStaticOAuth?: boolean;
 		advertisedScopes?: unknown;
+		canQueryScopes?: boolean;
 		disableHostnameOption?: boolean;
 		secretBindingTargets?: MCPAllowedSecretBindingTarget[];
 		tunnels?: MCPTunnel[];
@@ -55,6 +61,7 @@
 		isNewEntry,
 		onConfigureOAuth,
 		canConfigureOAuthCredentials = true,
+		canQueryScopes = false,
 		advertisedScopes,
 		disableStaticOAuth,
 		disableHostnameOption,
@@ -67,9 +74,9 @@
 		afterHeaders
 	}: Props = $props();
 
-	let scopeOptions = $derived(
+	let cachedOptions = $derived(
 		Array.isArray(advertisedScopes)
-			? advertisedScopes.filter((scope): scope is string => typeof scope === 'string')
+			? [...new Set(advertisedScopes.filter((scope): scope is string => typeof scope === 'string'))]
 			: []
 	);
 
@@ -99,6 +106,51 @@
 				? 'hostname'
 				: 'fixedURL'
 	);
+
+	let queryURL = $derived(
+		variant === 'server'
+			? (config as RemoteRuntimeConfigAdmin).url?.trim()
+			: selectedType === 'fixedURL'
+				? (config as RemoteCatalogConfigAdmin).fixedURL?.trim()
+				: ''
+	);
+	let queryTarget = $derived(JSON.stringify([queryURL, config.tunnelName]));
+	const originalTarget = untrack(() => queryTarget);
+	let loadingScopes = $state(false);
+	let fetchedScopes = $state<string[]>();
+	let scopeError = $state('');
+	let scopeOptions = $derived(
+		fetchedScopes ?? (queryTarget === originalTarget ? cachedOptions : [])
+	);
+	let request: AbortController | undefined;
+	$effect(() => {
+		void queryTarget;
+		fetchedScopes = undefined;
+		scopeError = '';
+		loadingScopes = false;
+		return () => request?.abort();
+	});
+
+	async function queryScopes() {
+		if (!queryURL || loadingScopes) return;
+		const controller = new AbortController();
+		request = controller;
+		loadingScopes = true;
+		scopeError = '';
+		try {
+			const scopes = await AdminService.queryRemoteOAuthScopes(
+				queryURL,
+				config.tunnelName,
+				controller.signal
+			);
+			if (!controller.signal.aborted) fetchedScopes = scopes;
+		} catch (error) {
+			if (!controller.signal.aborted)
+				scopeError = error instanceof Error ? error.message : m.mcps_oauth_query_failed();
+		} finally {
+			if (!controller.signal.aborted) loadingScopes = false;
+		}
+	}
 
 	let tunnelOptions = $derived.by(() => {
 		const options = (tunnels ?? []).map((tunnel) => ({
@@ -684,10 +736,23 @@
 			/>
 			<span class="text-muted-content text-xs">{m.mcps_oauth_requested_scopes_hint()}</span>
 		</label>
+		{#if canQueryScopes && !readonly}
+			<button
+				type="button"
+				class="btn btn-secondary w-fit"
+				disabled={!queryURL || loadingScopes}
+				onclick={queryScopes}
+			>
+				{#if loadingScopes}<Loading class="size-4" />{/if}
+				{m.mcps_oauth_query_scopes()}
+			</button>
+			{#if scopeError}<p role="alert">{scopeError}</p>
+			{:else if fetchedScopes?.length === 0}<p role="status">{m.mcps_oauth_query_empty()}</p>{/if}
+		{/if}
 		{#if scopeOptions.length}
 			<fieldset class="flex flex-wrap gap-2" disabled={readonly}>
 				<legend class="text-sm font-medium">{m.mcps_oauth_advertised_scopes()}</legend>
-				{#each scopeOptions as scope}
+				{#each scopeOptions as scope (scope)}
 					<label class="flex items-center gap-1">
 						<input
 							type="checkbox"
