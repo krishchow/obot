@@ -34,9 +34,8 @@ it('preserves the selection when the server advertises no scopes', async () => {
 		.element(page.getByText('The server did not advertise any OAuth scopes.'))
 		.toBeVisible();
 	await expect.element(page.getByRole('checkbox', { name: 'custom', exact: true })).toBeChecked();
-	await page.getByRole('checkbox', { name: 'Other', exact: true }).click();
-	await page.getByRole('textbox', { name: 'Custom scope' }).fill('custom new-scope');
-	await page.getByRole('button', { name: 'Add', exact: true }).click();
-	await expect.element(page.getByRole('checkbox', { name: 'new-scope' })).toBeChecked();
+	const rows = page.getByRole('textbox', { name: 'Custom scope' });
+	await rows.first().fill('custom new-scope');
+	await expect.element(rows.nth(1)).toHaveValue('');
 	expect(config.scopes).toEqual(['custom', 'new-scope']);
 });

@@ -124,34 +124,46 @@
 	let scopeOptions = $derived(
 		fetchedScopes ?? (queryTarget === originalTarget ? cachedOptions : [])
 	);
-	let manualOptions = $state<string[]>([]);
-	let enteringScope = $state(false);
-	let customScope = $state('');
-	let visibleScopes = $derived([
-		...new Set([...scopeOptions, ...(config.scopes ?? []), ...manualOptions])
-	]);
+	let savedOptions = $state<string[]>([]);
+	let checkedScopes = $state<string[]>([]);
+	let customRows = $state([{ value: '' }]);
+	let visibleScopes = $derived([...new Set([...scopeOptions, ...savedOptions, ...checkedScopes])]);
 
-	function toggleScope(scope: string, selected: boolean) {
-		if (!scopeOptions.includes(scope) && !manualOptions.includes(scope)) manualOptions.push(scope);
-		config.scopes = selected
-			? [...new Set([...(config.scopes ?? []), scope])]
-			: config.scopes?.filter((value) => value !== scope);
+	function updateScopes() {
+		const custom = customRows.flatMap((row) => row.value.trim().split(/\s+/).filter(Boolean));
+		config.scopes = [...new Set([...checkedScopes, ...custom])];
 	}
 
-	function addCustomScope() {
-		const scopes = customScope.trim().split(/\s+/).filter(Boolean);
-		if (!scopes.length) return;
-		for (const scope of scopes) toggleScope(scope, true);
-		customScope = '';
-		enteringScope = false;
+	function toggleScope(scope: string, selected: boolean) {
+		if (selected) {
+			checkedScopes = [...new Set([...checkedScopes, scope])];
+		} else {
+			checkedScopes = checkedScopes.filter((value) => value !== scope);
+			for (const row of customRows) {
+				const tokens = row.value.trim().split(/\s+/);
+				if (tokens.includes(scope)) row.value = tokens.filter((token) => token !== scope).join(' ');
+			}
+			customRows = customRows.filter((row) => row.value.trim());
+			customRows.push({ value: '' });
+		}
+		updateScopes();
+	}
+
+	function editCustomScope(row: { value: string }, value: string) {
+		row.value = value;
+		if (customRows.at(-1)?.value.trim()) customRows.push({ value: '' });
+		while (customRows.length > 1 && !customRows.at(-2)?.value.trim()) customRows.pop();
+		updateScopes();
 	}
 
 	let request: AbortController | undefined;
 	$effect(() => {
 		void queryTarget;
-		manualOptions = [];
-		customScope = '';
-		enteringScope = false;
+		const currentConfig = config;
+		const initialScopes = untrack(() => [...(currentConfig.scopes ?? [])]);
+		savedOptions = initialScopes;
+		checkedScopes = initialScopes;
+		customRows = [{ value: '' }];
 		fetchedScopes = undefined;
 		scopeError = '';
 		loadingScopes = false;
@@ -791,41 +803,22 @@
 					</li>
 				{/each}
 				{#if !readonly}
-					<li>
-						<label class="flex w-fit items-center gap-2 py-1 text-sm">
+					{#each customRows as row (row)}
+						<li>
 							<input
-								type="checkbox"
-								checked={enteringScope}
-								onchange={(event) => {
-									enteringScope = event.currentTarget.checked;
-									customScope = '';
+								class="input w-full"
+								aria-label={m.mcps_oauth_custom_scope()}
+								placeholder={m.mcps_oauth_custom_scope()}
+								value={row.value}
+								oninput={(event) => editCustomScope(row, event.currentTarget.value)}
+								onblur={() => {
+									if (!row.value.trim() && row !== customRows.at(-1)) {
+										customRows = customRows.filter((item) => item !== row);
+									}
 								}}
 							/>
-							{m.mcps_oauth_other_scope()}
-						</label>
-						{#if enteringScope}
-							<div class="flex items-center gap-2">
-								<input
-									class="input min-w-0 flex-1"
-									aria-label={m.mcps_oauth_custom_scope()}
-									placeholder={m.mcps_oauth_custom_scope()}
-									bind:value={customScope}
-									onkeydown={(event) => {
-										if (event.key === 'Enter' && !event.isComposing) {
-											event.preventDefault();
-											addCustomScope();
-										}
-									}}
-								/>
-								<button
-									type="button"
-									class="btn btn-secondary"
-									disabled={!customScope.trim()}
-									onclick={addCustomScope}>{m.mcps_sources_add()}</button
-								>
-							</div>
-						{/if}
-					</li>
+						</li>
+					{/each}
 				{/if}
 			</ul>
 		</fieldset>
@@ -849,9 +842,9 @@
 			}
 			const catalogConfig = config as RemoteCatalogConfigAdmin;
 			catalogConfig.scopes = undefined;
-			manualOptions = [];
-			customScope = '';
-			enteringScope = false;
+			savedOptions = [];
+			checkedScopes = [];
+			customRows = [{ value: '' }];
 			catalogConfig.hostname = undefined;
 			catalogConfig.tunnelName = undefined;
 			catalogConfig.urlTemplate = undefined;

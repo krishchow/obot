@@ -3,7 +3,7 @@ import { reactive } from '../../../tests/helpers/reactive.svelte';
 import RemoteRuntimeForm from './RemoteRuntimeForm.svelte';
 import { expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
-import { page, userEvent } from 'vitest/browser';
+import { page } from 'vitest/browser';
 
 for (const variant of ['catalog', 'server'] as const) {
 	it(`places attribution headers under advanced configuration for ${variant}`, async () => {
@@ -144,14 +144,16 @@ it('loads, edits and clears the requested OAuth scopes', async () => {
 	await write.click();
 	await vi.waitFor(() => expect(config.scopes).toEqual(['channels:read', 'chat:write']));
 	await write.click();
-	await expect.element(page.getByRole('textbox', { name: 'Custom scope' })).not.toBeInTheDocument();
-	await page.getByRole('checkbox', { name: 'Other', exact: true }).click();
-	await page.getByRole('textbox', { name: 'Custom scope' }).fill('users:read');
-	await userEvent.keyboard('{Enter}');
-	const custom = page.getByRole('checkbox', { name: 'users:read' });
-	await expect.element(custom).toBeChecked();
-	await vi.waitFor(() => expect(config.scopes).toEqual(['channels:read', 'users:read']));
-	await custom.click();
+	const rows = page.getByRole('textbox', { name: 'Custom scope' });
+	await rows.nth(0).fill('users:read');
+	await expect.element(rows.nth(1)).toHaveValue('');
+	expect(config.scopes).toEqual(['channels:read', 'users:read']);
+	await rows.nth(1).fill('users:write');
+	await expect.element(rows.nth(2)).toHaveValue('');
+	await rows.nth(0).fill('users:list');
+	expect(config.scopes).toEqual(['channels:read', 'users:list', 'users:write']);
+	await rows.nth(1).fill('');
+	await rows.nth(0).fill('');
 	await page.getByRole('checkbox', { name: 'channels:read' }).click();
 	await vi.waitFor(() => expect(config.scopes).toEqual([]));
 });
