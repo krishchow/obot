@@ -23,7 +23,11 @@ import (
 )
 
 const (
-	refreshTokenReuseWindow = time.Minute
+	// defaultRefreshTokenReuseWindow is how long a rotated refresh token stays valid when
+	// the server option is unset. Clients that share one credential across processes
+	// (several Claude Code sessions, for example) refresh independently, so the window
+	// must outlast the gap between their refreshes, not just a network retry.
+	defaultRefreshTokenReuseWindow = 15 * time.Minute
 )
 
 func invalidRefreshToken() error {
@@ -111,7 +115,7 @@ func recoverRefreshToken(token *v1.OAuthToken, previous string) (string, error) 
 	return string(plaintext), nil
 }
 
-func rotateRefreshToken(req api.Context, token *v1.OAuthToken, presented string) (string, error) {
+func rotateRefreshToken(req api.Context, token *v1.OAuthToken, presented string, reuseWindow time.Duration) (string, error) {
 	// Authorization and access-token minting may have outlasted the retry window.
 	// Check the presented token again before using its recovery data.
 	if !validRefreshToken(token, presented) {
@@ -135,7 +139,7 @@ func rotateRefreshToken(req api.Context, token *v1.OAuthToken, presented string)
 	token.Spec.CurrentTokenHash = refreshTokenHash(next)
 	token.Spec.PreviousTokenHash = refreshTokenHash(presented)
 	// metav1.Time persists whole seconds, so use that precision for the authenticated deadline too.
-	token.Spec.PreviousValidUntil = metav1.NewTime(time.Now().UTC().Truncate(time.Second).Add(refreshTokenReuseWindow))
+	token.Spec.PreviousValidUntil = metav1.NewTime(time.Now().UTC().Truncate(time.Second).Add(reuseWindow))
 	aead, aad, err := refreshTokenCipher(token, presented)
 	if err != nil {
 		return "", err

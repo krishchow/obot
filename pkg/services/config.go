@@ -111,10 +111,11 @@ type Config struct {
 	TunnelPeerID                                   string   `usage:"Unique Pod UID of this Obot replica for tunnel peering"`
 	TunnelPeerToken                                string   `usage:"Shared internal credential for tunnel peering"`
 
-	MCPOAuthClientExpiration       string                `usage:"The expiration time in dynamically registered MCP OAuth clients, must be a valid duration string and may include days, hours, or minutes" default:"30d"`
-	MCPOAuthClientNativeExceptions []string              `usage:"Additional Client ID Metadata Document URLs that default to the native application type when application_type is omitted"`
-	ForceDynamicClient             bool                  `usage:"Force Dynamic Client Registration for MCP OAuth instead of Client ID Metadata Documents"`
-	ProductAnalyticsMode           producttelemetry.Mode `usage:"Product analytics mode: consent, on, or off" default:"consent" env:"OBOT_SERVER_PRODUCT_ANALYTICS_MODE"`
+	MCPOAuthClientExpiration        string                `usage:"The expiration time in dynamically registered MCP OAuth clients, must be a valid duration string and may include days, hours, or minutes" default:"30d"`
+	MCPOAuthRefreshTokenReuseWindow string                `usage:"How long a rotated MCP OAuth refresh token stays valid, so clients sharing one credential across processes can still refresh; a duration string between 1m and 24h" default:"15m"`
+	MCPOAuthClientNativeExceptions  []string              `usage:"Additional Client ID Metadata Document URLs that default to the native application type when application_type is omitted"`
+	ForceDynamicClient              bool                  `usage:"Force Dynamic Client Registration for MCP OAuth instead of Client ID Metadata Documents"`
+	ProductAnalyticsMode            producttelemetry.Mode `usage:"Product analytics mode: consent, on, or off" default:"consent" env:"OBOT_SERVER_PRODUCT_ANALYTICS_MODE"`
 
 	DevMode              bool   `usage:"Enable development mode" default:"false" name:"dev-mode" env:"OBOT_DEV_MODE"`
 	DevUIPort            int    `usage:"The port on localhost running the dev instance of the UI" default:"5174"`
@@ -216,11 +217,12 @@ type Services struct {
 	// Used for indexed lookups of skill access rules.
 	SkillAccessRuleHelper *skillaccessrule.Helper
 
-	MCPOAuthClientSecretExpiration time.Duration
-	MCPOAuthClientNativeExceptions []string
-	ForceDynamicClient             bool
-	ProductTelemetryConsent        *producttelemetry.Consent
-	ProductTelemetryPublisher      *producttelemetry.Publisher
+	MCPOAuthClientSecretExpiration  time.Duration
+	MCPOAuthRefreshTokenReuseWindow time.Duration
+	MCPOAuthClientNativeExceptions  []string
+	ForceDynamicClient              bool
+	ProductTelemetryConsent         *producttelemetry.Consent
+	ProductTelemetryPublisher       *producttelemetry.Publisher
 
 	// LocalK8sClient is a kclient for the local Kubernetes cluster — the
 	// cluster the obot pod runs in, where source Secrets for
@@ -464,6 +466,14 @@ func New(ctx context.Context, config Config) (*Services, error) {
 	}
 	if oauthClientExpiration < time.Minute {
 		return nil, fmt.Errorf("invalid MCP OAuth client expiration: must be at least 1 minute")
+	}
+
+	refreshTokenReuseWindow, err := otime.ParseDuration(config.MCPOAuthRefreshTokenReuseWindow)
+	if err != nil {
+		return nil, fmt.Errorf("invalid MCP OAuth refresh token reuse window: %w", err)
+	}
+	if refreshTokenReuseWindow < time.Minute || refreshTokenReuseWindow > 24*time.Hour {
+		return nil, fmt.Errorf("invalid MCP OAuth refresh token reuse window: must be between 1 minute and 24 hours")
 	}
 
 	runtimeIsK8s := mcp.IsKubernetesBackend(config.MCPRuntimeBackend)
@@ -1220,19 +1230,20 @@ func New(ctx context.Context, config Config) (*Services, error) {
 		BifrostEngine:                bifrostEngine,
 		GuardrailEngine:              guardrailEngine,
 
-		DefaultMCPCatalogPath:          config.DefaultMCPCatalogPath,
-		GitMaxRepoSizeMB:               config.GitMaxRepoSizeMB,
-		MDMAssetSource:                 config.MDMAssetSource,
-		DefaultSystemMCPCatalogPath:    config.DefaultSystemMCPCatalogPath,
-		DefaultSkillRepoURL:            config.DefaultSkillRepoURL,
-		DefaultSkillRepoRef:            config.DefaultSkillRepoRef,
-		MCPOAuthClientSecretExpiration: oauthClientExpiration,
-		MCPOAuthClientNativeExceptions: config.MCPOAuthClientNativeExceptions,
-		ForceDynamicClient:             config.ForceDynamicClient,
-		ProductTelemetryConsent:        telemetryConsent,
-		ProductTelemetryPublisher:      producttelemetry.NewPublisher(ctx, telemetryConsent, gatewayClient, storageClient, licenseProvider, config.MCPRuntimeBackend),
-		AccessControlRuleHelper:        acrHelper,
-		ModelAccessPolicyHelper:        mapHelper,
+		DefaultMCPCatalogPath:           config.DefaultMCPCatalogPath,
+		GitMaxRepoSizeMB:                config.GitMaxRepoSizeMB,
+		MDMAssetSource:                  config.MDMAssetSource,
+		DefaultSystemMCPCatalogPath:     config.DefaultSystemMCPCatalogPath,
+		DefaultSkillRepoURL:             config.DefaultSkillRepoURL,
+		DefaultSkillRepoRef:             config.DefaultSkillRepoRef,
+		MCPOAuthClientSecretExpiration:  oauthClientExpiration,
+		MCPOAuthRefreshTokenReuseWindow: refreshTokenReuseWindow,
+		MCPOAuthClientNativeExceptions:  config.MCPOAuthClientNativeExceptions,
+		ForceDynamicClient:              config.ForceDynamicClient,
+		ProductTelemetryConsent:         telemetryConsent,
+		ProductTelemetryPublisher:       producttelemetry.NewPublisher(ctx, telemetryConsent, gatewayClient, storageClient, licenseProvider, config.MCPRuntimeBackend),
+		AccessControlRuleHelper:         acrHelper,
+		ModelAccessPolicyHelper:         mapHelper,
 
 		SkillAccessRuleHelper:                skillAccessRuleHelper,
 		LocalK8sClient:                       apiLocalK8sClient,

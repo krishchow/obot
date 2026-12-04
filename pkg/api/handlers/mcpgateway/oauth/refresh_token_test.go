@@ -260,6 +260,32 @@ func TestRefreshTokenExpiryAndNextRotation(t *testing.T) {
 	assert.Equal(t, second, refreshForTest(t, req, h, client, second))
 }
 
+func TestRefreshTokenReuseWindowIsConfigurable(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		window time.Duration
+		want   time.Duration
+	}{
+		{name: "default when unset", want: defaultRefreshTokenReuseWindow},
+		{name: "configured", window: 3 * time.Hour, want: 3 * time.Hour},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			req, h, client, original := newRefreshTokenRequest(t)
+			h.refreshTokenReuseWindow = tc.window
+
+			before := time.Now().UTC().Truncate(time.Second)
+			refreshForTest(t, req, h, client, original)
+			after := time.Now().UTC().Truncate(time.Second)
+
+			validUntil := readRefreshGrant(t, req, original).Spec.PreviousValidUntil.Time
+			assert.False(t, validUntil.Before(before.Add(tc.want)), "previous token expires too early")
+			assert.False(t, validUntil.After(after.Add(tc.want)), "previous token expires too late")
+			// Another process still holding the rotated token can refresh inside the window.
+			assert.NotEmpty(t, refreshForTest(t, req, h, client, original))
+		})
+	}
+}
+
 func TestRefreshTokenRecoveryAuthenticatesStoredState(t *testing.T) {
 	req, h, client, original := newRefreshTokenRequest(t)
 	next := refreshForTest(t, req, h, client, original)

@@ -401,7 +401,7 @@ func (h *handler) doRefreshTokenAttempt(req api.Context, oauthClient v1.OAuthCli
 		return fmt.Errorf("failed to create auth token: %w", err)
 	}
 
-	refreshToken, err = rotateRefreshToken(req, &oauthToken, refreshToken)
+	refreshToken, err = rotateRefreshToken(req, &oauthToken, refreshToken, h.refreshTokenReuseWindowOrDefault())
 	if err != nil {
 		return err
 	}

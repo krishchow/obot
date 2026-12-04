@@ -28,6 +28,8 @@ type handler struct {
 	acrHelper        *accesscontrolrule.Helper
 	baseURL          string
 	clientExpiration time.Duration
+	// refreshTokenReuseWindow is how long a rotated refresh token remains valid.
+	refreshTokenReuseWindow time.Duration
 
 	clientMetadataHTTPClient *http.Client
 	clientMetadataCache      map[string]clientMetadataCacheEntry
@@ -35,7 +37,7 @@ type handler struct {
 	clientIDNativeExceptions map[string]struct{}
 }
 
-func SetupHandlers(oauthChecker *MCPOAuthHandlerFactory, tokenStore mcp.GlobalTokenStore, tokenService *persistent.TokenService, oauthConfig handlers.OAuthAuthorizationServerConfig, mcpSessionManager *mcp.SessionManager, acrHelper *accesscontrolrule.Helper, baseURL string, clientSecretExpiration time.Duration, additionalClientIDNativeExceptions []string, mux *server.Server) {
+func SetupHandlers(oauthChecker *MCPOAuthHandlerFactory, tokenStore mcp.GlobalTokenStore, tokenService *persistent.TokenService, oauthConfig handlers.OAuthAuthorizationServerConfig, mcpSessionManager *mcp.SessionManager, acrHelper *accesscontrolrule.Helper, baseURL string, clientSecretExpiration, refreshTokenReuseWindow time.Duration, additionalClientIDNativeExceptions []string, mux *server.Server) {
 	remoteURLValidationConfig := mcpSessionManager.RemoteMCPURLValidationConfig()
 	h := &handler{
 		tokenStore:   tokenStore,
@@ -51,6 +53,7 @@ func SetupHandlers(oauthChecker *MCPOAuthHandlerFactory, tokenStore mcp.GlobalTo
 		oauthChecker:             oauthChecker,
 		acrHelper:                acrHelper,
 		clientExpiration:         clientSecretExpiration,
+		refreshTokenReuseWindow:  refreshTokenReuseWindow,
 		clientMetadataCache:      map[string]clientMetadataCacheEntry{},
 		clientIDNativeExceptions: newClientIDNativeExceptions(additionalClientIDNativeExceptions),
 	}
@@ -127,4 +130,12 @@ func validOAuthConnection(req api.Context, mcpID, audience, resource, userID str
 		}
 	}
 	return true, nil
+}
+
+// refreshTokenReuseWindowOrDefault keeps handlers built without the server option on the default window.
+func (h *handler) refreshTokenReuseWindowOrDefault() time.Duration {
+	if h.refreshTokenReuseWindow > 0 {
+		return h.refreshTokenReuseWindow
+	}
+	return defaultRefreshTokenReuseWindow
 }
