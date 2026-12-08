@@ -3,6 +3,10 @@ module github.com/obot-platform/obot
 go 1.27.0
 
 replace (
+	// Concourse fork: mmmcp v0.2.1 plus obot-platform/mmmcp#40, which forwards
+	// the frontend's elicitation support to components. Drop this once a
+	// release includes it.
+	github.com/obot-platform/mmmcp => github.com/krishchow/mmmcp v0.2.2-0.20261208220241-e75da7c6ab94
 	github.com/obot-platform/obot/apiclient => ./apiclient
 	github.com/obot-platform/obot/logger => ./logger
 )
